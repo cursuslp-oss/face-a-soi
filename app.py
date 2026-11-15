@@ -2,7 +2,7 @@ import streamlit as st
 import anthropic
 import requests
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 # --- Configuration de la page ---
 st.set_page_config(
@@ -658,6 +658,9 @@ for key in ["user", "user_id", "user_name", "access_token", "refresh_token"]:
 if "guest_mode" not in st.session_state:
     st.session_state.guest_mode = False
 
+if "subscription" not in st.session_state:
+    st.session_state.subscription = None
+
 # --- Déconnexion via URL ---
 if st.query_params.get("action") == "logout":
     for key in list(st.session_state.keys()):
@@ -845,6 +848,60 @@ def _db_headers():
         "Content-Type": "application/json",
         "Prefer": "return=representation",
     }
+
+
+def get_subscription():
+    """Récupère l'abonnement actif de l'utilisateur."""
+    try:
+        user_id = st.session_state.get("user_id")
+        if not user_id:
+            return None
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/subscriptions"
+            f"?user_id=eq.{user_id}&status=eq.active&select=tier,daily_limit"
+            f"&order=created_at.desc&limit=1",
+            headers=_db_headers(),
+            timeout=8,
+        )
+        if r.ok:
+            data = r.json()
+            if data:
+                return data[0]
+        return None
+    except Exception:
+        return None
+
+
+def compter_questions_aujourdhui():
+    """Compte le nombre de messages 'user' envoyés aujourd'hui sur TOUTES les conversations."""
+    try:
+        convs = charger_conversations()
+        if not convs:
+            return 0
+        conv_ids = [c["id"] for c in convs]
+        # Début de la journée UTC
+        now = datetime.now(timezone.utc)
+        debut_jour = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        total = 0
+        for cid in conv_ids:
+            r = requests.get(
+                f"{SUPABASE_URL}/rest/v1/messages"
+                f"?conversation_id=eq.{cid}&role=eq.user&created_at=gte.{debut_jour}&select=id",
+                headers={**_db_headers(), "Prefer": "count=exact"},
+                timeout=8,
+            )
+            count_header = r.headers.get("content-range", "")
+            if "/" in count_header:
+                c = count_header.split("/")[-1]
+                if c != "*":
+                    total += int(c)
+                else:
+                    total += len(r.json()) if r.ok else 0
+            elif r.ok:
+                total += len(r.json())
+        return total
+    except Exception:
+        return 0
 
 
 def compter_questions_totales():
@@ -1163,6 +1220,16 @@ if "profil_utilisateur" not in st.session_state:
 
 
 # ============================================================
+# VÉRIFICATION ABONNEMENT
+# ============================================================
+
+if not st.session_state.guest_mode and st.session_state.subscription is None:
+    sub = get_subscription()
+    if sub:
+        st.session_state.subscription = sub
+
+
+# ============================================================
 # SIDEBAR — CONVERSATIONS PASSÉES
 # ============================================================
 
@@ -1413,104 +1480,211 @@ for i, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-# --- Saisie utilisateur ou Paywall ---
-_limite_gratuite = QUESTIONS_GRATUITES_INVITE if st.session_state.guest_mode else QUESTIONS_GRATUITES
-if st.session_state.nb_questions >= _limite_gratuite:
-    # Paywall
-    _pw_line = "#e2c46d" if IS_DARK else "#B8942A"
-    st.markdown(f"""
-    <div class="paywall-header">
-        <div style="width: 50px; height: 1px; background: linear-gradient(90deg, transparent, {_pw_line}, transparent); margin: 0 auto 1.5rem auto;"></div>
-        <div class="paywall-title">Ce premier échange t'a parlé ?</div>
-        <div class="paywall-sub">Continue à explorer ton intérieur avec un accès complet.</div>
-    </div>
-    """, unsafe_allow_html=True)
+# --- Déterminer la limite selon abonnement ---
+sub = st.session_state.subscription
 
-    # Pour les invités : proposer de se connecter d'abord
-    if st.session_state.guest_mode:
-        _guest_pw_text = "#c8c4be" if IS_DARK else "#5a5040"
-        _login_url = f"https://accounts.google.com/o/oauth2/v2/auth?client_id={GOOGLE_CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&scope=openid%20email%20profile&prompt=select_account"
+if sub:
+    # Abonné : limite quotidienne selon le tier
+    if sub.get("daily_limit"):
+        _limite = sub["daily_limit"]
+        # Pour les abonnés, compter les questions du jour uniquement
+        if "nb_questions_aujourdhui" not in st.session_state:
+            if not st.session_state.guest_mode:
+                st.session_state.nb_questions_aujourdhui = compter_questions_aujourdhui()
+            else:
+                st.session_state.nb_questions_aujourdhui = 0
+        _nb_used = st.session_state.nb_questions_aujourdhui
+        _est_abonne = True
+    else:
+        # Illimité
+        _limite = 999999
+        _nb_used = 0
+        _est_abonne = True
+else:
+    # Pas d'abonnement : limite gratuite globale
+    _limite = QUESTIONS_GRATUITES_INVITE if st.session_state.guest_mode else QUESTIONS_GRATUITES
+    _nb_used = st.session_state.nb_questions
+    _est_abonne = False
+
+# --- Saisie utilisateur ou Paywall ---
+if _nb_used >= _limite:
+    if _est_abonne:
+        # Abonné qui a atteint sa limite quotidienne
+        _pw_line = "#e2c46d" if IS_DARK else "#B8942A"
+        _limit_text = "#9a9eb0" if IS_DARK else "#8a8070"
         st.markdown(f"""
-        <div style="text-align: center; margin: 1rem 0 1.5rem 0;">
-            <div style="font-family: 'Inter', sans-serif; font-size: 0.78rem; font-weight: 300;
-                        color: {_guest_pw_text}; margin-bottom: 1rem;">
-                Crée ton compte gratuit pour sauvegarder tes conversations<br>
-                et profiter de {QUESTIONS_GRATUITES} échanges offerts.
+        <div class="paywall-header">
+            <div style="width: 50px; height: 1px; background: linear-gradient(90deg, transparent, {_pw_line}, transparent); margin: 0 auto 1.5rem auto;"></div>
+            <div class="paywall-title">Tu as atteint ta limite du jour</div>
+            <div class="paywall-sub">
+                Ton abonnement {sub.get('tier', '')} te donne {sub.get('daily_limit', '')} échanges par jour.<br>
+                Reviens demain, ou passe à un forfait supérieur.
             </div>
-            <a href="{_login_url}" style="display: inline-block; padding: 0.6rem 2rem;
-               background: linear-gradient(135deg, #c9a84c, #a08230);
-               border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
-               font-size: 0.8rem; font-weight: 500; text-decoration: none;
-               box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">
-                Se connecter avec Google
-            </a>
         </div>
         """, unsafe_allow_html=True)
 
-    _pw_accent = "#e2c46d" if IS_DARK else "#8B6914"
-    _pw_card_border = "#1b1e30" if IS_DARK else "rgba(139, 105, 20, 0.12)"
-    _pw_card_bg = "rgba(15, 20, 34, 0.6)" if IS_DARK else "rgba(255, 255, 255, 0.6)"
-    _pw_price_color = "#e8e4e0" if IS_DARK else "#2a2520"
-    _pw_detail_color = "#7a8090" if IS_DARK else "#9a9080"
-    _pw_pop_border = "#c9a84c" if IS_DARK else "#8B6914"
+        # Afficher les offres supérieures
+        tiers_superieurs = {}
+        tier_actuel = sub.get("tier", "")
+        afficher = False
+        for nom, info in LIENS_STRIPE.items():
+            if afficher:
+                tiers_superieurs[nom] = info
+            if nom == tier_actuel:
+                afficher = True
 
-    cartes_html = ""
-    for nom, info in LIENS_STRIPE.items():
-        est_populaire = info.get("populaire", False)
-        border_style = f"border-color: {_pw_pop_border};" if est_populaire else ""
-        badge = (
-            f'<div style="font-family: Inter, sans-serif; font-size: 0.58rem; '
-            f'color: {_pw_accent}; letter-spacing: 0.1em; text-transform: uppercase; '
-            f'margin-bottom: 0.5rem;">&#10022; Le plus choisi</div>'
-            if est_populaire
-            else ""
-        )
-        cartes_html += f"""
-        <div style="border: 1px solid {_pw_card_border}; border-radius: 16px; padding: 1.5rem 1rem;
-                     text-align: center; background: {_pw_card_bg}; {border_style}">
-            {badge}
-            <div style="font-family: Cormorant Garamond, Georgia, serif; font-size: 1.2rem;
-                        color: {_pw_accent}; margin-bottom: 0.3rem;">{nom}</div>
-            <div style="font-family: Inter, sans-serif; font-size: 1.6rem; font-weight: 300;
-                        color: {_pw_price_color}; margin-bottom: 0.2rem;">
-                {info['prix']}&#8364;<span style="font-size: 0.75rem; color: {_pw_detail_color};">/mois</span>
+        if tiers_superieurs:
+            _pw_accent = "#e2c46d" if IS_DARK else "#8B6914"
+            _pw_card_border = "#1b1e30" if IS_DARK else "rgba(139, 105, 20, 0.12)"
+            _pw_card_bg = "rgba(15, 20, 34, 0.6)" if IS_DARK else "rgba(255, 255, 255, 0.6)"
+            _pw_price_color = "#e8e4e0" if IS_DARK else "#2a2520"
+            _pw_detail_color = "#7a8090" if IS_DARK else "#9a9080"
+
+            cartes_html = ""
+            for nom, info in tiers_superieurs.items():
+                est_populaire = info.get("populaire", False)
+                border_style = f"border-color: {_pw_accent};" if est_populaire else ""
+                badge = (
+                    f'<div style="font-family: Inter, sans-serif; font-size: 0.58rem; '
+                    f'color: {_pw_accent}; letter-spacing: 0.1em; text-transform: uppercase; '
+                    f'margin-bottom: 0.5rem;">&#10022; Le plus choisi</div>'
+                    if est_populaire
+                    else ""
+                )
+                cartes_html += f"""
+                <div style="border: 1px solid {_pw_card_border}; border-radius: 16px; padding: 1.5rem 1rem;
+                             text-align: center; background: {_pw_card_bg}; {border_style}">
+                    {badge}
+                    <div style="font-family: Cormorant Garamond, Georgia, serif; font-size: 1.2rem;
+                                color: {_pw_accent}; margin-bottom: 0.3rem;">{nom}</div>
+                    <div style="font-family: Inter, sans-serif; font-size: 1.6rem; font-weight: 300;
+                                color: {_pw_price_color}; margin-bottom: 0.2rem;">
+                        {info['prix']}&#8364;<span style="font-size: 0.75rem; color: {_pw_detail_color};">/mois</span>
+                    </div>
+                    <div style="font-family: Inter, sans-serif; font-size: 0.7rem; color: {_pw_detail_color};
+                                margin-bottom: 1rem;">{info['detail']}</div>
+                    <a href="{info['url']}" target="_blank" rel="noopener noreferrer"
+                       style="display: inline-block; padding: 0.6rem 2rem;
+                              background: linear-gradient(135deg, #c9a84c, #a08230);
+                              border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
+                              font-size: 0.8rem; font-weight: 500; text-decoration: none;
+                              box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">Passer au supérieur</a>
+                </div>"""
+
+            cols = len(tiers_superieurs)
+            grid_cols = f"repeat({cols}, 1fr)"
+            html_complet = f"""
+            <html><body style="margin:0; padding:0; background:transparent; font-family: Inter, sans-serif;">
+            <div style="display: grid; grid-template-columns: {grid_cols}; gap: 0.8rem; padding: 0.5rem;">
+                {cartes_html}
             </div>
-            <div style="font-family: Inter, sans-serif; font-size: 0.7rem; color: {_pw_detail_color};
-                        margin-bottom: 1rem;">{info['detail']}</div>
-            <a href="{info['url']}" target="_blank" rel="noopener noreferrer"
-               style="display: inline-block; padding: 0.6rem 2rem;
-                      background: linear-gradient(135deg, #c9a84c, #a08230);
-                      border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
-                      font-size: 0.8rem; font-weight: 500; text-decoration: none;
-                      box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">Commencer</a>
-        </div>"""
+            </body></html>
+            """
+            st.html(html_complet)
 
-    html_complet = f"""
-    <html><body style="margin:0; padding:0; background:transparent; font-family: Inter, sans-serif;">
-    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.8rem; padding: 0.5rem;">
-        {cartes_html}
-    </div>
-    </body></html>
-    """
-    st.html(html_complet)
+    else:
+        # Non abonné : paywall classique
+        _pw_line = "#e2c46d" if IS_DARK else "#B8942A"
+        st.markdown(f"""
+        <div class="paywall-header">
+            <div style="width: 50px; height: 1px; background: linear-gradient(90deg, transparent, {_pw_line}, transparent); margin: 0 auto 1.5rem auto;"></div>
+            <div class="paywall-title">Ce premier échange t'a parlé ?</div>
+            <div class="paywall-sub">Continue à explorer ton intérieur avec un accès complet.</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # Pour les invités : proposer de se connecter d'abord
+        if st.session_state.guest_mode:
+            _guest_pw_text = "#c8c4be" if IS_DARK else "#5a5040"
+            _login_url = f"https://accounts.google.com/o/oauth2/v2/auth?client_id={GOOGLE_CLIENT_ID}&redirect_uri={REDIRECT_URI}&response_type=code&scope=openid%20email%20profile&prompt=select_account"
+            st.markdown(f"""
+            <div style="text-align: center; margin: 1rem 0 1.5rem 0;">
+                <div style="font-family: 'Inter', sans-serif; font-size: 0.78rem; font-weight: 300;
+                            color: {_guest_pw_text}; margin-bottom: 1rem;">
+                    Crée ton compte gratuit pour sauvegarder tes conversations<br>
+                    et profiter de {QUESTIONS_GRATUITES} échanges offerts.
+                </div>
+                <a href="{_login_url}" style="display: inline-block; padding: 0.6rem 2rem;
+                   background: linear-gradient(135deg, #c9a84c, #a08230);
+                   border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
+                   font-size: 0.8rem; font-weight: 500; text-decoration: none;
+                   box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">
+                    Se connecter avec Google
+                </a>
+            </div>
+            """, unsafe_allow_html=True)
+
+        _pw_accent = "#e2c46d" if IS_DARK else "#8B6914"
+        _pw_card_border = "#1b1e30" if IS_DARK else "rgba(139, 105, 20, 0.12)"
+        _pw_card_bg = "rgba(15, 20, 34, 0.6)" if IS_DARK else "rgba(255, 255, 255, 0.6)"
+        _pw_price_color = "#e8e4e0" if IS_DARK else "#2a2520"
+        _pw_detail_color = "#7a8090" if IS_DARK else "#9a9080"
+        _pw_pop_border = "#c9a84c" if IS_DARK else "#8B6914"
+
+        cartes_html = ""
+        for nom, info in LIENS_STRIPE.items():
+            est_populaire = info.get("populaire", False)
+            border_style = f"border-color: {_pw_pop_border};" if est_populaire else ""
+            badge = (
+                f'<div style="font-family: Inter, sans-serif; font-size: 0.58rem; '
+                f'color: {_pw_accent}; letter-spacing: 0.1em; text-transform: uppercase; '
+                f'margin-bottom: 0.5rem;">&#10022; Le plus choisi</div>'
+                if est_populaire
+                else ""
+            )
+            cartes_html += f"""
+            <div style="border: 1px solid {_pw_card_border}; border-radius: 16px; padding: 1.5rem 1rem;
+                         text-align: center; background: {_pw_card_bg}; {border_style}">
+                {badge}
+                <div style="font-family: Cormorant Garamond, Georgia, serif; font-size: 1.2rem;
+                            color: {_pw_accent}; margin-bottom: 0.3rem;">{nom}</div>
+                <div style="font-family: Inter, sans-serif; font-size: 1.6rem; font-weight: 300;
+                            color: {_pw_price_color}; margin-bottom: 0.2rem;">
+                    {info['prix']}&#8364;<span style="font-size: 0.75rem; color: {_pw_detail_color};">/mois</span>
+                </div>
+                <div style="font-family: Inter, sans-serif; font-size: 0.7rem; color: {_pw_detail_color};
+                            margin-bottom: 1rem;">{info['detail']}</div>
+                <a href="{info['url']}" target="_blank" rel="noopener noreferrer"
+                   style="display: inline-block; padding: 0.6rem 2rem;
+                          background: linear-gradient(135deg, #c9a84c, #a08230);
+                          border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
+                          font-size: 0.8rem; font-weight: 500; text-decoration: none;
+                          box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">Commencer</a>
+            </div>"""
+
+        html_complet = f"""
+        <html><body style="margin:0; padding:0; background:transparent; font-family: Inter, sans-serif;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.8rem; padding: 0.5rem;">
+            {cartes_html}
+        </div>
+        </body></html>
+        """
+        st.html(html_complet)
 
 else:
-    # Questions gratuites disponibles
-    restantes = _limite_gratuite - st.session_state.nb_questions
-    if restantes > 0:
+    # Questions disponibles — afficher le badge
+    restantes = _limite - _nb_used
+    if _est_abonne:
+        # Badge pour abonnés
+        if restantes <= 3:
+            texte_offre = f"&#10022; Plus que {restantes} échange{'s' if restantes > 1 else ''} aujourd'hui"
+        else:
+            texte_offre = f"&#10022; {restantes} échanges restants aujourd'hui ({sub.get('tier', '')})"
+    else:
+        # Badge gratuit
         if restantes == 1:
             texte_offre = "&#10022; Dernière question gratuite"
         else:
             texte_offre = f"&#10022; {restantes} questions offertes pour découvrir Face à Soi"
-        badge_color = "#c9a84c" if st.session_state.theme == "dark" else "#8B6914"
-        st.markdown(f"""
-        <div style="text-align: center; margin-bottom: 0.5rem;">
-            <span style="font-family: 'Inter', sans-serif; font-size: 0.68rem;
-                         font-weight: 300; color: {badge_color}; letter-spacing: 0.08em;">
-                {texte_offre}
-            </span>
-        </div>
-        """, unsafe_allow_html=True)
+    badge_color = "#c9a84c" if st.session_state.theme == "dark" else "#8B6914"
+    st.markdown(f"""
+    <div style="text-align: center; margin-bottom: 0.5rem;">
+        <span style="font-family: 'Inter', sans-serif; font-size: 0.68rem;
+                     font-weight: 300; color: {badge_color}; letter-spacing: 0.08em;">
+            {texte_offre}
+        </span>
+    </div>
+    """, unsafe_allow_html=True)
 
     if prompt := st.chat_input("Qu'est-ce qui t'amène ?"):
         # Afficher et sauvegarder le message utilisateur
@@ -1522,8 +1696,10 @@ else:
         if not st.session_state.guest_mode and st.session_state.conversation_id:
             sauvegarder_message(st.session_state.conversation_id, "user", prompt)
 
-        # Incrémenter le compteur
+        # Incrémenter les compteurs
         st.session_state.nb_questions += 1
+        if _est_abonne:
+            st.session_state.nb_questions_aujourdhui = st.session_state.get("nb_questions_aujourdhui", 0) + 1
 
         # Appeler l'API Claude avec résumé glissant
         with st.chat_message("assistant"):
@@ -1625,8 +1801,9 @@ else:
                 except Exception as e:
                     st.error(f"Erreur : {e}")
 
-        # Si c'était la dernière question gratuite, rerun pour afficher le paywall
-        if st.session_state.nb_questions >= _limite_gratuite:
+        # Si la limite est atteinte, rerun pour afficher le paywall
+        _nb_used_now = st.session_state.get("nb_questions_aujourdhui", st.session_state.nb_questions) if _est_abonne else st.session_state.nb_questions
+        if _nb_used_now >= _limite:
             st.rerun()
 
 # --- Disclaimer + Footer ---
