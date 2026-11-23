@@ -613,11 +613,75 @@ MESSAGE_ACCUEIL_PREMIER = (
 MESSAGE_ACCUEIL = "Content de te retrouver. Qu'est-ce qui t'amène aujourd'hui ?"
 
 # --- Constantes ---
-QUESTIONS_GRATUITES = 8
+QUESTIONS_GRATUITES = 10
 QUESTIONS_GRATUITES_INVITE = 4
 SEUIL_RESUME = 12
 NB_MESSAGES_RECENTS = 6
 LIMITE_SESSION = 50
+
+# --- Texte des CGV ---
+CGV_TEXT = """
+**CONDITIONS GÉNÉRALES DE VENTE - FACE À SOI**
+
+*Dernière mise à jour : 23 novembre 2026*
+
+**Article 1 - Identification du vendeur**
+
+Le service Face à Soi est édité et commercialisé par BIOCURSUS LP, représentée par Mathieu Magnoac, située à La Barben (13330), Bouches-du-Rhône, France. Contact : cursus.lp@gmail.com
+
+**Article 2 - Objet**
+
+Les présentes conditions générales de vente régissent l'accès au service Face à Soi, une application web de réflexion personnelle et de développement intérieur accessible à l'adresse face-a-soi.streamlit.app. Toute souscription à une formule payante implique l'acceptation pleine et entière des présentes CGV.
+
+**Article 3 - Description du service**
+
+Face à Soi est un outil de réflexion personnelle qui accompagne l'utilisateur dans une démarche d'introspection. L'application utilise l'intelligence artificielle, paramétrée selon une méthodologie propre à Mathieu Magnoac, combinant une approche de guide spirituel, de psychologie et de développement personnel. Face à Soi ne constitue en aucun cas un suivi médical, psychologique ou thérapeutique et ne se substitue pas à l'avis d'un professionnel de santé.
+
+**Article 4 - Formules et tarifs**
+
+Le service est proposé sous trois formules mensuelles, en paiement unique (sans renouvellement automatique) :
+- Découverte : 6,90 € TTC, 10 échanges par jour
+- Essentiel : 14,90 € TTC, 25 échanges par jour
+- Illimité : 34,90 € TTC, échanges illimités
+
+L'accès est activé pour une durée de 30 jours à compter de la date de paiement. À l'issue de cette période, l'utilisateur peut renouveler manuellement en souscrivant à nouveau. Les prix sont susceptibles d'être modifiés à tout moment, sans effet sur les formules déjà souscrites.
+
+**Article 5 - Paiement**
+
+Le paiement est effectué en ligne par carte bancaire via la plateforme sécurisée Stripe. BIOCURSUS LP n'a jamais accès aux coordonnées bancaires de l'utilisateur. Le paiement est exigible immédiatement à la souscription.
+
+**Article 6 - Droit de rétractation et remboursement**
+
+Conformément à l'article L221-28 du Code de la consommation, l'utilisateur reconnaît et accepte que l'accès au service étant fourni immédiatement après le paiement, il renonce expressément à son droit de rétractation de 14 jours. En conséquence, aucun remboursement ne sera accordé après l'activation de l'accès au service. En acceptant les présentes CGV avant le paiement, l'utilisateur confirme avoir été informé de cette renonciation et l'avoir acceptée.
+
+**Article 7 - Accès au service**
+
+L'accès au service nécessite la création d'un compte utilisateur avec une adresse email valide. L'utilisateur est responsable de la confidentialité de ses identifiants de connexion. L'accès est strictement personnel et ne peut être partagé ou cédé à un tiers.
+
+**Article 8 - Confidentialité des échanges**
+
+Les conversations effectuées sur Face à Soi transitent par l'API Claude d'Anthropic. Conformément aux conditions commerciales d'Anthropic, les contenus des utilisateurs ne sont pas utilisés pour entraîner leurs modèles d'intelligence artificielle. Les échanges sont confidentiels. Toutefois, l'utilisateur est identifié par son adresse email de connexion : le service n'est donc pas anonyme.
+
+**Article 9 - Responsabilité**
+
+Face à Soi est un outil de réflexion personnelle. Il ne remplace en aucun cas une consultation médicale, psychologique ou psychiatrique. En cas de détresse psychologique, l'utilisateur est invité à contacter un professionnel de santé ou le 3114 (numéro national de prévention du suicide). BIOCURSUS LP ne saurait être tenue responsable de l'usage fait par l'utilisateur des réponses fournies par l'application, ni des décisions prises sur cette base.
+
+**Article 10 - Propriété intellectuelle**
+
+L'ensemble du contenu du service Face à Soi (textes, méthodologie, paramétrage, interface) est la propriété exclusive de BIOCURSUS LP. Toute reproduction, diffusion ou exploitation sans autorisation préalable est interdite.
+
+**Article 11 - Données personnelles**
+
+Les données collectées se limitent à l'adresse email de l'utilisateur et au contenu de ses conversations. Ces données sont nécessaires au fonctionnement du service. Conformément au RGPD, l'utilisateur dispose d'un droit d'accès, de rectification et de suppression de ses données en écrivant à cursus.lp@gmail.com. Les données sont hébergées sur les serveurs de Supabase (Union européenne).
+
+**Article 12 - Modification des CGV**
+
+BIOCURSUS LP se réserve le droit de modifier les présentes CGV à tout moment. Les modifications s'appliquent aux nouvelles souscriptions uniquement. La version en vigueur est celle accessible sur l'application au moment de la souscription.
+
+**Article 13 - Droit applicable et litiges**
+
+Les présentes CGV sont soumises au droit français. En cas de litige, une solution amiable sera recherchée en priorité. À défaut, les tribunaux compétents du ressort d'Aix-en-Provence seront seuls compétents.
+"""
 
 LIENS_STRIPE = {
     "Découverte": {
@@ -1563,12 +1627,6 @@ if _nb_used >= _limite:
                     </div>
                     <div style="font-family: Inter, sans-serif; font-size: 0.7rem; color: {_pw_detail_color};
                                 margin-bottom: 1rem;">{info['detail']}</div>
-                    <a href="{info['url']}" target="_blank" rel="noopener noreferrer"
-                       style="display: inline-block; padding: 0.6rem 2rem;
-                              background: linear-gradient(135deg, #c9a84c, #a08230);
-                              border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
-                              font-size: 0.8rem; font-weight: 500; text-decoration: none;
-                              box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">Passer au supérieur</a>
                 </div>"""
 
             cols = len(tiers_superieurs)
@@ -1581,6 +1639,20 @@ if _nb_used >= _limite:
             </body></html>
             """
             st.html(html_complet)
+
+            # Case à cocher CGV + liens de paiement conditionnels
+            cgv_acceptees_up = st.checkbox(
+                "J'accepte les [conditions générales de vente](#cgv) et je reconnais renoncer à mon droit de rétractation de 14 jours, l'accès au service étant immédiat.",
+                key="cgv_upgrade"
+            )
+            if cgv_acceptees_up:
+                cols_btn = st.columns(len(tiers_superieurs))
+                for i, (nom, info) in enumerate(tiers_superieurs.items()):
+                    with cols_btn[i]:
+                        st.link_button(f"Passer à {nom} - {info['prix']}€", info['url'])
+
+            with st.expander("📄 Conditions générales de vente"):
+                st.markdown(CGV_TEXT)
 
     else:
         # Non abonné : paywall classique
@@ -1644,12 +1716,6 @@ if _nb_used >= _limite:
                 </div>
                 <div style="font-family: Inter, sans-serif; font-size: 0.7rem; color: {_pw_detail_color};
                             margin-bottom: 1rem;">{info['detail']}</div>
-                <a href="{info['url']}" target="_blank" rel="noopener noreferrer"
-                   style="display: inline-block; padding: 0.6rem 2rem;
-                          background: linear-gradient(135deg, #c9a84c, #a08230);
-                          border-radius: 20px; color: #0a0e1a; font-family: Inter, sans-serif;
-                          font-size: 0.8rem; font-weight: 500; text-decoration: none;
-                          box-shadow: 0 2px 12px rgba(201, 168, 76, 0.3);">Commencer</a>
             </div>"""
 
         html_complet = f"""
@@ -1660,6 +1726,21 @@ if _nb_used >= _limite:
         </body></html>
         """
         st.html(html_complet)
+
+        # Case à cocher CGV + liens de paiement conditionnels
+        if not st.session_state.guest_mode:
+            cgv_acceptees = st.checkbox(
+                "J'accepte les conditions générales de vente et je reconnais renoncer à mon droit de rétractation de 14 jours, l'accès au service étant immédiat.",
+                key="cgv_new"
+            )
+            if cgv_acceptees:
+                cols_btn = st.columns(3)
+                for i, (nom, info) in enumerate(LIENS_STRIPE.items()):
+                    with cols_btn[i]:
+                        st.link_button(f"{nom} - {info['prix']}€", info['url'])
+
+            with st.expander("📄 Conditions générales de vente"):
+                st.markdown(CGV_TEXT)
 
 else:
     # Questions disponibles — afficher le badge
@@ -1815,7 +1896,8 @@ st.markdown(f"""
 <div style="text-align: center; padding: 1.5rem 0 1rem 0; margin-top: 1rem;">
     <span style="font-family: 'Inter', sans-serif; font-size: 0.62rem; font-weight: 300;
                  color: {_footer_text}; letter-spacing: 0.05em;">
-        Face à Soi · Créé par Mathieu Magnoac · © 2024 BIOCURSUS · Tous droits réservés
+        Face à Soi · Créé par Mathieu Magnoac · © 2024 BIOCURSUS · Tous droits réservés<br>
+        <span style="font-size: 0.55rem;">Conditions générales de vente disponibles avant le paiement</span>
     </span>
 </div>
 """, unsafe_allow_html=True)
