@@ -829,15 +829,6 @@ if st.session_state.access_token and supabase:
 
 # --- Page de connexion ---
 if not st.session_state.user:
-    # En-tête
-        st.markdown("""
-    <div class="header-container">
-        <div class="header-title">Face à Soi</div>
-        <div class="header-line"></div>
-        <div class="header-sub">Un espace pour voir ce que tu ne regardes pas encore</div>
-    </div>
-    """, unsafe_allow_html=True)
-
     # Toggle thème sur page de login
     _lc1, _lc2, _lc3 = st.columns([5, 1, 5])
     with _lc2:
@@ -1510,15 +1501,6 @@ else:
         <a href="?action=logout">Se déconnecter</a>
     </div>
     """, unsafe_allow_html=True)
-
-# --- En-tête ---
-st.markdown("""
-<div class="header-container">
-    <div class="header-title">Face à Soi</div>
-    <div class="header-line"></div>
-    <div class="header-sub">Un espace pour voir ce que tu ne regardes pas encore</div>
-</div>
-""", unsafe_allow_html=True)
 
 # --- Toggle thème (visible sans sidebar) ---
 _toggle_col1, _toggle_col2, _toggle_col3 = st.columns([5, 1, 5])
