@@ -11,6 +11,25 @@ st.set_page_config(
     layout="centered",
     initial_sidebar_state="expanded"
 )
+# --- Logo Face à Soi ---
+import base64
+
+def afficher_logo():
+    theme = st.get_option("theme.base")
+    if theme == "dark":
+        logo_file = "logo_dark.png"
+    else:
+        logo_file = "logo_light.png"
+    with open(logo_file, "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    st.markdown(
+        f'<div style="text-align:center;margin-bottom:1rem;">'
+        f'<img src="data:image/png;base64,{data}" width="300">'
+        f'</div>',
+        unsafe_allow_html=True
+    )
+
+afficher_logo()
 
 # --- Import Google Fonts ---
 st.markdown("""
