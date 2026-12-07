@@ -830,7 +830,7 @@ if st.session_state.access_token and supabase:
 # --- Page de connexion ---
 if not st.session_state.user:
     # En-tête
-    st.markdown("""
+        st.markdown("""
     <div class="header-container">
         <div class="header-title">Face à Soi</div>
         <div class="header-line"></div>
