@@ -806,12 +806,16 @@ if query_code and not st.session_state.user:
                 f"Erreur Google : {tokens.get('error_description', tokens['error'])}"
             )
 
+        _saved_theme_before_clear = st.query_params.get("theme", "dark")
         st.query_params.clear()
+        st.query_params["theme"] = _saved_theme_before_clear
         st.rerun()
 
     except Exception as e:
         st.error(f"Erreur de connexion : {e}")
+        _saved_theme_before_clear2 = st.query_params.get("theme", "dark")
         st.query_params.clear()
+        st.query_params["theme"] = _saved_theme_before_clear2
 
 # --- Rafraîchir le token Supabase si nécessaire ---
 if st.session_state.access_token and supabase:
@@ -933,9 +937,10 @@ def get_subscription():
         user_id = st.session_state.get("user_id")
         if not user_id:
             return None
+        now_str = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         r = requests.get(
             f"{SUPABASE_URL}/rest/v1/subscriptions"
-            f"?user_id=eq.{user_id}&status=eq.active&expires_at=gt.{datetime.now(timezone.utc).isoformat()}&select=tier,daily_limit,expires_at"
+            f"?user_id=eq.{user_id}&status=eq.active&expires_at=gt.{now_str}&select=tier,daily_limit,expires_at"
             f"&order=created_at.desc&limit=1",
             headers=_db_headers(),
             timeout=8,
@@ -958,7 +963,7 @@ def compter_questions_aujourdhui():
         conv_ids = [c["id"] for c in convs]
         # Début de la journée UTC
         now = datetime.now(timezone.utc)
-        debut_jour = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        debut_jour = now.replace(hour=0, minute=0, second=0, microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
         total = 0
         for cid in conv_ids:
             r = requests.get(
