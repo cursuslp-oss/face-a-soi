@@ -2,7 +2,11 @@ import streamlit as st
 import anthropic
 import requests
 import urllib.parse
+import logging
 from datetime import datetime, timezone, timedelta
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("face-a-soi")
 
 # --- Configuration de la page ---
 st.set_page_config(
@@ -36,7 +40,24 @@ st.markdown("""
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Inter:wght@200;300;400&display=swap" rel="stylesheet">
 """, unsafe_allow_html=True)
 
-# --- Thème sombre/clair (persisté via query_params) ---
+# --- Thème sombre/clair (persisté via cookie) ---
+# Injecter un script qui lit le cookie "fas_theme" et le met dans query_params
+# pour que Streamlit puisse le lire au premier chargement
+st.markdown("""<script>
+(function(){
+    var m = document.cookie.match(/(?:^|;\\s*)fas_theme=(dark|light)/);
+    if(m && !window.location.search.includes("theme=")){
+        var url = new URL(window.location);
+        url.searchParams.set("theme", m[1]);
+        window.history.replaceState({}, "", url);
+    }
+})();
+</script>""", unsafe_allow_html=True)
+
+def _set_theme_cookie(theme_val):
+    """Sauvegarde le thème dans un cookie navigateur (expire dans 1 an)."""
+    st.markdown(f'<script>document.cookie="fas_theme={theme_val};path=/;max-age=31536000;SameSite=Lax";</script>', unsafe_allow_html=True)
+
 if "theme" not in st.session_state:
     _saved_theme = st.query_params.get("theme", "dark")
     st.session_state.theme = _saved_theme if _saved_theme in ("dark", "light") else "dark"
@@ -841,11 +862,13 @@ if not st.session_state.user:
             if not IS_DARK:
                 st.session_state.theme = "dark"
                 st.query_params["theme"] = "dark"
+                _set_theme_cookie("dark")
                 st.rerun()
         else:
             if IS_DARK:
                 st.session_state.theme = "light"
                 st.query_params["theme"] = "light"
+                _set_theme_cookie("light")
                 st.rerun()
 
     # URL d'authentification Google
@@ -936,6 +959,7 @@ def get_subscription():
     try:
         user_id = st.session_state.get("user_id")
         if not user_id:
+            logger.warning("[SUBSCRIPTION] Pas de user_id en session")
             return None
         now_str = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         r = requests.get(
@@ -945,12 +969,17 @@ def get_subscription():
             headers=_db_headers(),
             timeout=8,
         )
-        if r.ok:
-            data = r.json()
-            if data:
-                return data[0]
+        if not r.ok:
+            logger.error(f"[SUBSCRIPTION] Erreur HTTP {r.status_code} pour user {user_id}: {r.text[:200]}")
+            return None
+        data = r.json()
+        if data:
+            logger.info(f"[SUBSCRIPTION] OK user={user_id} tier={data[0].get('tier')} expires={data[0].get('expires_at')}")
+            return data[0]
+        logger.warning(f"[SUBSCRIPTION] Aucun abonnement actif pour user={user_id}")
         return None
-    except Exception:
+    except Exception as e:
+        logger.error(f"[SUBSCRIPTION] Exception pour user={st.session_state.get('user_id')}: {e}")
         return None
 
 
@@ -1465,6 +1494,7 @@ with st.sidebar:
         new_theme = "light" if st.session_state.theme == "dark" else "dark"
         st.session_state.theme = new_theme
         st.query_params["theme"] = new_theme
+        _set_theme_cookie(new_theme)
         st.rerun()
 
     # Déconnexion en bas de sidebar
@@ -1518,11 +1548,13 @@ with _toggle_col2:
         if not IS_DARK:
             st.session_state.theme = "dark"
             st.query_params["theme"] = "dark"
+            _set_theme_cookie("dark")
             st.rerun()
     else:
         if IS_DARK:
             st.session_state.theme = "light"
             st.query_params["theme"] = "light"
+            _set_theme_cookie("light")
             st.rerun()
 
 # --- Rappel connexion pour invités engagés ---
