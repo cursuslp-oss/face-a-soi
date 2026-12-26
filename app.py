@@ -42,7 +42,7 @@ st.markdown("""
 
 # --- Thème sombre/clair (persisté via cookie navigateur) ---
 # Lire le thème : 1) query_params (toggle en cours) 2) cookie navigateur 3) défaut dark
-_theme_from_cookie = "dark"
+_theme_from_cookie = "light"
 try:
     _cookie_val = st.context.cookies.get("fas_theme", "")
     if _cookie_val in ("dark", "light"):
@@ -52,7 +52,7 @@ except Exception:
 
 if "theme" not in st.session_state:
     _saved_theme = st.query_params.get("theme", _theme_from_cookie)
-    st.session_state.theme = _saved_theme if _saved_theme in ("dark", "light") else "dark"
+    st.session_state.theme = _saved_theme if _saved_theme in ("dark", "light") else "light"
 
 IS_DARK = st.session_state.theme == "dark"
 
@@ -1328,8 +1328,13 @@ if "profil_utilisateur" not in st.session_state:
 # ============================================================
 
 if not st.session_state.guest_mode:
-    sub = get_subscription()
-    st.session_state.subscription = sub if sub else None
+    # Vérifier l'abonnement : au 1er chargement, puis toutes les 5 min (pas à chaque clic)
+    _now_ts = datetime.now(timezone.utc).timestamp()
+    _last_check = st.session_state.get("_sub_checked_at", 0)
+    if st.session_state.get("subscription") is None or (_now_ts - _last_check > 300):
+        sub = get_subscription()
+        st.session_state.subscription = sub if sub else None
+        st.session_state._sub_checked_at = _now_ts
 
 
 # ============================================================
