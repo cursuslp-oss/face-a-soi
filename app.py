@@ -36,9 +36,10 @@ st.markdown("""
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Inter:wght@200;300;400&display=swap" rel="stylesheet">
 """, unsafe_allow_html=True)
 
-# --- Thème sombre/clair ---
+# --- Thème sombre/clair (persisté via query_params) ---
 if "theme" not in st.session_state:
-    st.session_state.theme = "dark"
+    _saved_theme = st.query_params.get("theme", "dark")
+    st.session_state.theme = _saved_theme if _saved_theme in ("dark", "light") else "dark"
 
 IS_DARK = st.session_state.theme == "dark"
 
@@ -835,10 +836,12 @@ if not st.session_state.user:
         if st.toggle("🌙", value=IS_DARK, key="theme_toggle_login", label_visibility="collapsed"):
             if not IS_DARK:
                 st.session_state.theme = "dark"
+                st.query_params["theme"] = "dark"
                 st.rerun()
         else:
             if IS_DARK:
                 st.session_state.theme = "light"
+                st.query_params["theme"] = "light"
                 st.rerun()
 
     # URL d'authentification Google
@@ -1297,10 +1300,9 @@ if "profil_utilisateur" not in st.session_state:
 # VÉRIFICATION ABONNEMENT
 # ============================================================
 
-if not st.session_state.guest_mode and st.session_state.subscription is None:
+if not st.session_state.guest_mode:
     sub = get_subscription()
-    if sub:
-        st.session_state.subscription = sub
+    st.session_state.subscription = sub if sub else None
 
 
 # ============================================================
@@ -1455,7 +1457,9 @@ with st.sidebar:
     st.markdown("---")
     theme_label = "☀️ Mode clair" if st.session_state.theme == "dark" else "🌙 Mode sombre"
     if st.button(theme_label, use_container_width=True, key="theme_toggle"):
-        st.session_state.theme = "light" if st.session_state.theme == "dark" else "dark"
+        new_theme = "light" if st.session_state.theme == "dark" else "dark"
+        st.session_state.theme = new_theme
+        st.query_params["theme"] = new_theme
         st.rerun()
 
     # Déconnexion en bas de sidebar
@@ -1508,10 +1512,12 @@ with _toggle_col2:
     if st.toggle("🌙", value=IS_DARK, key="theme_toggle_main", label_visibility="collapsed"):
         if not IS_DARK:
             st.session_state.theme = "dark"
+            st.query_params["theme"] = "dark"
             st.rerun()
     else:
         if IS_DARK:
             st.session_state.theme = "light"
+            st.query_params["theme"] = "light"
             st.rerun()
 
 # --- Rappel connexion pour invités engagés ---
