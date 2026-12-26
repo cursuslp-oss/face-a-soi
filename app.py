@@ -40,29 +40,24 @@ st.markdown("""
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Inter:wght@200;300;400&display=swap" rel="stylesheet">
 """, unsafe_allow_html=True)
 
-# --- Thème sombre/clair (persisté via cookie) ---
-# Injecter un script qui lit le cookie "fas_theme" et le met dans query_params
-# pour que Streamlit puisse le lire au premier chargement
-st.markdown("""<script>
-(function(){
-    var m = document.cookie.match(/(?:^|;\\s*)fas_theme=(dark|light)/);
-    if(m && !window.location.search.includes("theme=")){
-        var url = new URL(window.location);
-        url.searchParams.set("theme", m[1]);
-        window.history.replaceState({}, "", url);
-    }
-})();
-</script>""", unsafe_allow_html=True)
-
-def _set_theme_cookie(theme_val):
-    """Sauvegarde le thème dans un cookie navigateur (expire dans 1 an)."""
-    st.markdown(f'<script>document.cookie="fas_theme={theme_val};path=/;max-age=31536000;SameSite=Lax";</script>', unsafe_allow_html=True)
+# --- Thème sombre/clair (persisté via cookie navigateur) ---
+# Lire le thème : 1) query_params (toggle en cours) 2) cookie navigateur 3) défaut dark
+_theme_from_cookie = "dark"
+try:
+    _cookie_val = st.context.cookies.get("fas_theme", "")
+    if _cookie_val in ("dark", "light"):
+        _theme_from_cookie = _cookie_val
+except Exception:
+    pass
 
 if "theme" not in st.session_state:
-    _saved_theme = st.query_params.get("theme", "dark")
+    _saved_theme = st.query_params.get("theme", _theme_from_cookie)
     st.session_state.theme = _saved_theme if _saved_theme in ("dark", "light") else "dark"
 
 IS_DARK = st.session_state.theme == "dark"
+
+# Sauvegarder le thème actuel dans un cookie à chaque rendu (le JS s'exécute dans le navigateur)
+st.markdown(f'<script>document.cookie="fas_theme={st.session_state.theme};path=/;max-age=31536000;SameSite=Lax";</script>', unsafe_allow_html=True)
 
 # --- Style personnalisé (conditionnel selon le thème) ---
 if IS_DARK:
@@ -862,13 +857,11 @@ if not st.session_state.user:
             if not IS_DARK:
                 st.session_state.theme = "dark"
                 st.query_params["theme"] = "dark"
-                _set_theme_cookie("dark")
                 st.rerun()
         else:
             if IS_DARK:
                 st.session_state.theme = "light"
                 st.query_params["theme"] = "light"
-                _set_theme_cookie("light")
                 st.rerun()
 
     # URL d'authentification Google
@@ -1494,7 +1487,6 @@ with st.sidebar:
         new_theme = "light" if st.session_state.theme == "dark" else "dark"
         st.session_state.theme = new_theme
         st.query_params["theme"] = new_theme
-        _set_theme_cookie(new_theme)
         st.rerun()
 
     # Déconnexion en bas de sidebar
@@ -1548,13 +1540,11 @@ with _toggle_col2:
         if not IS_DARK:
             st.session_state.theme = "dark"
             st.query_params["theme"] = "dark"
-            _set_theme_cookie("dark")
             st.rerun()
     else:
         if IS_DARK:
             st.session_state.theme = "light"
             st.query_params["theme"] = "light"
-            _set_theme_cookie("light")
             st.rerun()
 
 # --- Rappel connexion pour invités engagés ---
